@@ -1,8 +1,18 @@
 __pycache__/
 *.pyc
+
+# 构建产物：APK 通过 GitHub Releases 分发，不进仓库
 android/build/
 android/out/
+*.apk
+*.idsig
+releases/
+
+# 签名密钥
 android/keystore/
 *.jks
 *.keystore
-*.idsig
+
+# 本地临时文件
+.shots/
+.tmp/

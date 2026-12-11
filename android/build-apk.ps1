@@ -1,11 +1,14 @@
-param(
+﻿param(
     [string]$Toolchain = "D:\android-toolchain",
-    [string]$Output = "D:\workspace\switchGIF\android\out\app-release.apk",
+    [string]$Output = "",
+    [string]$ArchiveRoot = "",
+    [string]$Notes = "",
     [switch]$SkipArchive
 )
 
 $ErrorActionPreference = "Stop"
 $project = Split-Path -Parent $MyInvocation.MyCommand.Path
+$repo = Split-Path -Parent $project
 $app = Join-Path $project "app"
 $build = Join-Path $project "build"
 $jdk = Join-Path $Toolchain "jdk\jdk-17.0.2"
@@ -15,6 +18,11 @@ $aapt2 = Join-Path $buildTools "aapt2.exe"
 $zipalign = Join-Path $buildTools "zipalign.exe"
 $apksigner = Join-Path $buildTools "apksigner.bat"
 $keytool = Join-Path $jdk "bin\keytool.exe"
+
+# APK 默认输出到仓库内的 android/out（已被 .gitignore 忽略）；
+# 归档目录默认在仓库之外，避免把安装包提交进 git。
+if (-not $Output) { $Output = Join-Path $project "out\app-release.apk" }
+if (-not $ArchiveRoot) { $ArchiveRoot = Join-Path (Split-Path -Parent $repo) "switchGIF-artifacts" }
 
 New-Item -ItemType Directory -Force (Split-Path -Parent $Output) | Out-Null
 
@@ -77,12 +85,10 @@ if ($SkipArchive) {
     Write-Host "Archive skipped (test build)."
     return
 }
-$workspace = Split-Path -Parent $project
 $manifestText = Get-Content (Join-Path $app "AndroidManifest.xml") -Raw
 $versionName = if ($manifestText -match 'android:versionName="([^"]+)"') { $Matches[1] } else { "unknown" }
 $versionCode = if ($manifestText -match 'android:versionCode="(\d+)"') { $Matches[1] } else { "0" }
-$releaseRoot = Join-Path $workspace "releases"
-$releaseDir = Join-Path $releaseRoot "v$versionName"
+$releaseDir = Join-Path $ArchiveRoot "v$versionName"
 $archiveName = "YuansuGIF-v$versionName.apk"
 $archiveFile = Join-Path $releaseDir $archiveName
 $newHash = (Get-FileHash $Output -Algorithm SHA256).Hash
@@ -98,6 +104,7 @@ if (-not $isNewArchive) {
     New-Item -ItemType Directory -Force $releaseDir | Out-Null
     Copy-Item -LiteralPath $Output -Destination $archiveFile
     Write-Host "Archived release: $archiveFile"
+    Write-Host "仓库里不放 APK：发布时把这个文件上传到 GitHub Release。"
 }
 
 if ($isNewArchive -or -not (Test-Path (Join-Path $releaseDir "SHA256.txt"))) {
@@ -113,7 +120,7 @@ if ($isNewArchive -or -not (Test-Path (Join-Path $releaseDir "version.json"))) {
         minSdk = 29
         targetSdk = 34
         builtAt = (Get-Date -Format "yyyy-MM-dd")
-        notes = ""
+        notes = $Notes
     } | ConvertTo-Json
     [System.IO.File]::WriteAllText((Join-Path $releaseDir "version.json"), $meta, [System.Text.UTF8Encoding]::new($false))
 }

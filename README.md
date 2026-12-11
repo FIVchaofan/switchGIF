@@ -6,7 +6,9 @@ v1.3 起，作品库不再只管理 GIF：**GIF、图片、视频**都可以导�
 
 v1.5 起，别的应用（微信、相册、文件管理器等）分享视频时，分享面板里可以直接选「存入原速GIF」：视频被复制进私密作品库统一管理，文件不落到相册。
 
-**安装包：[原速GIF.apk](原速GIF.apk)**（v1.5.0，约 15.5 MB，Android 10+）
+**下载：[GitHub Releases · 最新版](https://github.com/FIVchaofan/switchGIF/releases/latest)**（v1.5.0，约 15.5 MB，Android 10+）
+
+安装包只放在 Releases，仓库里只有源码和文档。
 
 ![首页](docs/android-home.png)
 
@@ -23,40 +25,29 @@ v1.5 起，别的应用（微信、相册、文件管理器等）分享视频时
 
 ## 安装
 
-1. 把 `原速GIF.apk` 传到 Android 手机。
-2. 点击安装，按系统提示允许“安装未知应用”。
-3. 打开「原速 GIF」。
+1. 打开 [Releases](https://github.com/FIVchaofan/switchGIF/releases/latest)，下载最新的 `YuansuGIF-vX.Y.Z.apk`。
+2. 传到 Android 手机，或用手机浏览器直接下载。
+3. 点击安装，按系统提示允许“安装未知应用”。
+4. 打开「原速 GIF」。
+
+每个 Release 都附带 `SHA256.txt`，可用 `Get-FileHash`（Windows）或 `sha256sum`（macOS/Linux）校验。
 
 APK **没有申请 INTERNET、相册读取或存储权限**，页面、FFmpeg WASM 引擎和作品文件全部在应用内部。
 
-## 版本归档与回退
+## 版本与回退
 
-每个版本的 APK 都保留在 [`releases/`](releases/RELEASES.md)，根目录的 `原速GIF.apk` 只是当前最新版的快捷副本，**不要用它回退**。
-
-| 版本 | APK | 说明 |
-| --- | --- | --- |
-| v1.0.0 | [YuansuGIF-v1.0.0.apk](releases/v1.0.0/YuansuGIF-v1.0.0.apk) | 首版；保存到相册 |
-| v1.1.0 | [YuansuGIF-v1.1.0.apk](releases/v1.1.0/YuansuGIF-v1.1.0.apk) | 私密作品库；重命名/分享/删除 |
-| v1.2.0 | [YuansuGIF-v1.2.0.apk](releases/v1.2.0/YuansuGIF-v1.2.0.apk) | 保存到手机；导入 GIF；0.5×–2.0× 变速 |
-| v1.3.0 | [YuansuGIF-v1.3.0.apk](releases/v1.3.0/YuansuGIF-v1.3.0.apk) | 私密多媒体库；图片/视频导入；搜索；文件夹；大小预估修正 |
-| v1.3.1 | [YuansuGIF-v1.3.1.apk](releases/v1.3.1/YuansuGIF-v1.3.1.apk) | 修复视频卡片缩略图点击预览 |
-| v1.3.2 | [YuansuGIF-v1.3.2.apk](releases/v1.3.2/YuansuGIF-v1.3.2.apk) | 视频/图片改用系统照片选择器，按格式筛选 |
-| v1.3.3 | [YuansuGIF-v1.3.3.apk](releases/v1.3.3/YuansuGIF-v1.3.3.apk) | 视频改用原生播放器；本地视频自动播放，去掉转圈 |
-| v1.3.4 | [YuansuGIF-v1.3.4.apk](releases/v1.3.4/YuansuGIF-v1.3.4.apk) | 内置开源 IjkPlayer，不调用系统播放器 |
-| v1.3.5 | [YuansuGIF-v1.3.5.apk](releases/v1.3.5/YuansuGIF-v1.3.5.apk) | 修复播放器画面畸变，按原始比例居中 |
-| v1.4.0 | [YuansuGIF-v1.4.0.apk](releases/v1.4.0/YuansuGIF-v1.4.0.apk) | 1MB 限制压缩；批量导入；照片选择器视频修复 |
-| v1.5.0 | [YuansuGIF-v1.5.0.apk](releases/v1.5.0/YuansuGIF-v1.5.0.apk) | 接收其它应用分享的视频入库；重复投递去重 |
-
-每个版本目录都有 `version.json`、`SHA256.txt` 和 `RELEASE_NOTES.md`。
+版本说明和历史记录见 [CHANGELOG.md](CHANGELOG.md)，安装包统一在 [Releases](https://github.com/FIVchaofan/switchGIF/releases) 下载。
 
 **回退时注意：**
 
-1. 优先直接覆盖安装旧版 APK。
+1. 从 Releases 下载对应版本的 APK，优先直接覆盖安装（所有版本使用同一张签名证书）。
 2. 如果系统提示版本降级，可用 `adb install -r -d YuansuGIF-v1.0.0.apk`；或者卸载新版再安装。
-3. **卸载会删除应用内部作品库里的 GIF**，回退前先把需要的作品分享出去。
+3. **卸载会删除应用内部作品库里的文件**，回退前先把需要的作品分享出去或「保存到手机」。
 4. 旧版 v1.0.0 会默认把 GIF 写入相册；v1.1.0 默认不写，v1.2.0 起只有主动点「保存到手机」才写。
 
-新版本构建会自动归档，且**同一个版本号如果内容不同会被拒绝覆盖**，必须先修改 `android:versionCode` 和 `android:versionName`。
+目前只有 v1.5.0 发布到 Releases；v1.0.0–v1.4.0 只保留在本地归档目录（仓库之外），需要时可从对应提交重新构建。
+
+构建脚本**不会**把 APK 写进仓库：同一个版本号如果内容不同会被拒绝覆盖，必须先修改 `android:versionCode` 和 `android:versionName`。
 
 ## 使用
 
@@ -240,13 +231,13 @@ D:\android-toolchain\
 powershell -ExecutionPolicy Bypass -File android/build-apk.ps1
 ```
 
-生成 `android/out/app-release.apk`，同时自动归档到 `releases/v<versionName>/`。如果工具链在别处：
+生成 `android/out/app-release.apk`；APK 会归档到**仓库之外**的本地目录，默认 `..\switchGIF-artifacts\v<versionName>\`（可用 `-ArchiveRoot` 指定）。如果工具链在别处：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File android/build-apk.ps1 -Toolchain "E:\android-toolchain"
+powershell -ExecutionPolicy Bypass -File android\build-apk.ps1 -Toolchain "E:\android-toolchain"
 ```
 
-**发布新版本前必须先修改** `android/app/AndroidManifest.xml` 里的 `versionCode`（递增）和 `versionName`。构建脚本发现同一版本号已有不同 APK 时会直接报错，避免覆盖历史版本。构建完成后，再在 `releases/RELEASES.md` 和 `releases/index.json` 补上这一版的记录与说明。
+**发布新版本前必须先修改** `android/app/AndroidManifest.xml` 里的 `versionCode`（递增）和 `versionName`。构建脚本发现同一版本号已有不同 APK 时会直接报错，避免覆盖历史版本。构建完成后在 [CHANGELOG.md](CHANGELOG.md) 补一条记录，提交推送，再打 `v<版本>` 标签并在 GitHub 上创建 Release，上传 APK 和 `SHA256.txt`。仓库里不要提交 APK。
 
 首次构建会在 `android/keystore/yuansu-gif.jks` 生成签名密钥；后续升级请保留这个文件。要发布到应用商店，请换成你自己的签名密钥。
 
@@ -255,20 +246,10 @@ powershell -ExecutionPolicy Bypass -File android/build-apk.ps1 -Toolchain "E:\an
 ## 目录
 
 ```
-原速GIF.apk                  当前最新版快捷副本
-releases/                     所有历史版本（不要覆盖）
-  v1.0.0/
-  v1.1.0/
-  v1.2.0/
-  v1.3.0/
-  v1.3.1/
-  v1.3.2/
-  v1.3.3/
-  v1.3.4/
-  v1.3.5/
-  v1.4.0/
-  v1.5.0/
-  RELEASES.md                 版本表与回退说明
+README.md                     项目说明
+CHANGELOG.md                  版本记录、回退与发布流程
+THIRD_PARTY_NOTICES.md        第三方组件许可证
+LICENSE
 android/
   app/
     AndroidManifest.xml
@@ -286,12 +267,14 @@ android/
       android.css
       android.js
       ffmpeg/                 FFmpeg WASM 引擎
-  build-apk.ps1               无 Gradle 构建脚本（自动归档）
+  build-apk.ps1               无 Gradle 构建脚本（归档到仓库外）
   add_dex.py                  打包 classes.dex
   make_icons.py               生成 mipmap 图标
-  keystore/                   本地签名密钥
+  keystore/                   本地签名密钥（已忽略，不提交）
 docs/                         截图与图标
 ```
+
+构建产物和旧版本 APK 放在仓库外的 `..\switchGIF-artifacts\`，不进版本库。
 
 ## 已验证
 
