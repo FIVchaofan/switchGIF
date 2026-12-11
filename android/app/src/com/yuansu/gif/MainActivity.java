@@ -75,6 +75,13 @@ public class MainActivity extends Activity {
     private final GifBridge bridge = new GifBridge();
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final List<String> pendingScripts = new ArrayList<>();
+    private boolean pageReady;
+    private static final String EXTRA_SHARE_HANDLED = "com.yuansu.gif.SHARE_HANDLED";
+    private static final String SHARE_PREFS = "incoming_share_v1";
+    private static final String KEY_SHARE_SIGNATURE = "signature";
+    private static final String KEY_SHARE_TIME = "time";
+    private static final long SHARE_REPLAY_WINDOW_MS = 60_000L;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -116,6 +123,185 @@ public class MainActivity extends Activity {
 
         mainHandler.postDelayed(this::hideLoadingOverlay, 12000);
         webView.loadUrl("https://" + APP_HOST + "/index.html");
+        handleIncomingMedia(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIncomingMedia(intent);
+    }
+
+    /**
+     * 其它应用「分享」或「用其它应用打开」视频时，应用会被拉起或切到前台。
+     * 这里在临时读取授权还有效的时候，立刻把视频复制进私密作品库。
+     */
+    private void handleIncomingMedia(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getAction();
+        boolean shared = Intent.ACTION_SEND.equals(action)
+                || Intent.ACTION_SEND_MULTIPLE.equals(action)
+                || Intent.ACTION_VIEW.equals(action);
+        if (!shared) return;
+        if (intent.getBooleanExtra(EXTRA_SHARE_HANDLED, false)) return;
+        intent.putExtra(EXTRA_SHARE_HANDLED, true);
+
+        List<Uri> uris = collectSharedUris(intent);
+        if (uris.isEmpty()) {
+            Toast.makeText(this, "没有收到可用的视频。", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (isShareReplay(uris)) return;
+        importSharedMedia(uris);
+    }
+
+    /**
+     * 分享拉起应用后，如果用户退到后台再回到这个任务，系统偶尔会把同一个
+     * 分享 Intent 再投递一次。成功接收过的同一批 URI 在一分钟内直接忽略，
+     * 避免作品库里出现重复条目；超过窗口再分享同一个视频仍然可以正常导入。
+     */
+    private boolean isShareReplay(List<Uri> uris) {
+        String signature = shareSignature(uris);
+        android.content.SharedPreferences prefs =
+                getSharedPreferences(SHARE_PREFS, MODE_PRIVATE);
+        String last = prefs.getString(KEY_SHARE_SIGNATURE, "");
+        long lastTime = prefs.getLong(KEY_SHARE_TIME, 0L);
+        return signature.equals(last)
+                && System.currentTimeMillis() - lastTime < SHARE_REPLAY_WINDOW_MS;
+    }
+
+    private void markShareHandled(List<Uri> uris) {
+        android.content.SharedPreferences prefs =
+                getSharedPreferences(SHARE_PREFS, MODE_PRIVATE);
+        prefs.edit()
+                .putString(KEY_SHARE_SIGNATURE, shareSignature(uris))
+                .putLong(KEY_SHARE_TIME, System.currentTimeMillis())
+                .apply();
+    }
+
+    private static String shareSignature(List<Uri> uris) {
+        List<String> values = new ArrayList<>();
+        for (Uri uri : uris) values.add(uri.toString());
+        java.util.Collections.sort(values);
+        return String.join("|", values);
+    }
+
+    private List<Uri> collectSharedUris(Intent intent) {
+        List<Uri> uris = new ArrayList<>();
+        ClipData clip = intent.getClipData();
+        if (clip != null) {
+            for (int index = 0; index < clip.getItemCount(); index++) {
+                Uri uri = clip.getItemAt(index).getUri();
+                if (uri != null && !uris.contains(uri)) uris.add(uri);
+            }
+        }
+        Uri stream = extraStreamUri(intent);
+        if (stream != null && !uris.contains(stream)) uris.add(stream);
+        for (Uri uri : extraStreamList(intent)) {
+            if (uri != null && !uris.contains(uri)) uris.add(uri);
+        }
+        Uri data = intent.getData();
+        if (data != null && !uris.contains(data)) uris.add(data);
+        return uris;
+    }
+
+    @SuppressWarnings("deprecation")
+    private Uri extraStreamUri(Intent intent) {
+        Object value;
+        if (Build.VERSION.SDK_INT >= 33) {
+            value = intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class);
+        } else {
+            value = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+        }
+        return value instanceof Uri ? (Uri) value : null;
+    }
+
+    @SuppressWarnings("deprecation")
+    private List<Uri> extraStreamList(Intent intent) {
+        List<Uri> uris = new ArrayList<>();
+        ArrayList<?> values;
+        if (Build.VERSION.SDK_INT >= 33) {
+            values = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri.class);
+        } else {
+            values = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+        }
+        if (values == null) return uris;
+        for (Object value : values) {
+            if (value instanceof Uri) uris.add((Uri) value);
+        }
+        return uris;
+    }
+
+    private void importSharedMedia(List<Uri> uris) {
+        String toast = uris.size() == 1
+                ? "正在接收视频…"
+                : "正在接收 " + uris.size() + " 个视频…";
+        Toast.makeText(this, toast, Toast.LENGTH_SHORT).show();
+        io.execute(() -> {
+            JSONArray names = new JSONArray();
+            int success = 0;
+            int failed = 0;
+            String lastError = null;
+            for (Uri uri : uris) {
+                try {
+                    String displayName = queryDisplayName(uri, "收到的视频.mp4");
+                    String saved = gifStore.importFrom(this, uri, displayName);
+                    names.put(saved);
+                    success += 1;
+                    Log.d(TAG, "received shared media: " + saved);
+                } catch (SecurityException denied) {
+                    failed += 1;
+                    lastError = "无法读取这个视频（分享方没有授予读取权限），请重新分享一次。";
+                    Log.w(TAG, "receive shared media denied: " + uri, denied);
+                } catch (Exception error) {
+                    failed += 1;
+                    lastError = error.getMessage();
+                    Log.w(TAG, "receive shared media failed: " + uri, error);
+                }
+            }
+            if (success > 0) markShareHandled(uris);
+            String message;
+            if (success > 0) {
+                message = failed > 0
+                        ? "已接收 " + success + " 个，失败 " + failed + " 个"
+                        : "已接收 " + success + " 个作品，已加入作品库";
+            } else {
+                message = lastError == null ? "接收失败，无法读取这个视频" : lastError;
+            }
+            callJs("window.onExternalMediaImported(" + (success > 0) + ","
+                    + JSONObject.quote(message) + "," + names.toString() + ")");
+        });
+    }
+
+    /**
+     * 页面还没加载完时先缓存脚本，onPageFinished 后再统一执行，
+     * 这样冷启动被分享拉起也不会丢掉「已接收」的提示和作品库刷新。
+     */
+    private void callJs(String script) {
+        mainHandler.post(() -> {
+            if (webView == null) return;
+            if (!pageReady) {
+                synchronized (pendingScripts) {
+                    pendingScripts.add(script);
+                }
+                return;
+            }
+            webView.evaluateJavascript(script, null);
+        });
+    }
+
+    private void flushPendingScripts() {
+        List<String> scripts;
+        synchronized (pendingScripts) {
+            if (pendingScripts.isEmpty()) return;
+            scripts = new ArrayList<>(pendingScripts);
+            pendingScripts.clear();
+        }
+        for (String script : scripts) {
+            if (webView == null) return;
+            webView.evaluateJavascript(script, null);
+        }
     }
 
     private View buildLoadingOverlay() {
@@ -344,6 +530,10 @@ public class MainActivity extends Activity {
     }
 
     private String queryDisplayName(Uri uri) {
+        return queryDisplayName(uri, "导入的GIF.gif");
+    }
+
+    private String queryDisplayName(Uri uri, String fallback) {
         try (Cursor cursor = getContentResolver().query(
                 uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
             if (cursor != null && cursor.moveToFirst()) {
@@ -352,7 +542,7 @@ public class MainActivity extends Activity {
             }
         } catch (Exception ignored) {
         }
-        return "导入的GIF.gif";
+        return fallback;
     }
 
     private void importCallback(boolean ok, String message, JSONArray names) {
@@ -421,6 +611,8 @@ public class MainActivity extends Activity {
         @Override
         public void onPageFinished(WebView view, String url) {
             super.onPageFinished(view, url);
+            pageReady = true;
+            flushPendingScripts();
             mainHandler.postDelayed(MainActivity.this::hideLoadingOverlay, 120);
         }
 

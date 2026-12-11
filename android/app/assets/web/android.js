@@ -1320,6 +1320,26 @@
     }
   };
 
+  window.onExternalMediaImported = (ok, message, imported) => {
+    if (!ok) {
+      if (message) showToast(message, "error", 6000);
+      return;
+    }
+    const names = Array.isArray(imported) ? imported : (imported ? [imported] : []);
+    refreshLibraryBadge();
+    const text = message || `已接收 ${names.length || 1} 个作品，已加入作品库。`;
+    if (state.converting || state.saving) {
+      showToast(text, "success", 4200);
+      return;
+    }
+    if (state.libraryOpen) {
+      loadLibrary();
+    } else {
+      openLibrary();
+    }
+    showToast(text, "success", 4200);
+  };
+
   function filteredLibraryItems() {
     const query = state.libraryQuery.trim().toLowerCase();
     if (query) {
